@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Resource {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(255)
+  sourceEmail String   @unique @map("source_email") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  emailSyncState EmailSyncState?
+  sourceContents SourceContent[]
+  resourceLabels ResourceLabel[]
+
+  @@map("resources")
+}
+
+model Label {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(255)
+  description String   @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  resourceLabels ResourceLabel[]
+
+  @@map("labels")
+}
+
+model SourceContent {
+  id        Int      @id @default(autoincrement())
+  messageId String   @unique @map("message_id") @db.VarChar(255)
+  content   String   @db.Text
+  resourceId Int    @map("resource_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  resource Resource @relation(fields: [resourceId], references: [id])
+  resourceLabels ResourceLabel[]
+
+  @@map("source_contents")
+}
+
+model EmailSyncState {
+  id            Int      @id @default(autoincrement())
+  resourceId    Int      @unique @map("resource_id")
+  lastFetchedAt DateTime? @map("last_fetched_at") @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  resource Resource @relation(fields: [resourceId], references: [id])
+
+  @@map("email_sync_state")
+}
+
+model ResourceLabel {
+  id              Int      @id @default(autoincrement())
+  messageId       String   @map("message_id") @db.VarChar(255)
+  resourceId      Int      @map("resource_id")
+  labelId         Int      @map("label_id")
+  occurrenceCount Int      @map("occurrence_count")
+
+  sourceContent SourceContent @relation(fields: [messageId], references: [messageId])
+  resource      Resource      @relation(fields: [resourceId], references: [id])
+  label         Label         @relation(fields: [labelId], references: [id])
+
+  @@unique([messageId, resourceId, labelId])
+  @@map("resource_labels")
+}

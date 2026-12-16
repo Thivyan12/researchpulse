@@ -1,0 +1,45 @@
+require("dotenv").config();
+
+const express = require("express");
+
+const oauth2Client = require("./config/google");
+const { loadTokens } = require("./utils/tokenStore");
+
+const authRoutes = require("./routes/auth.routes");
+const gmailRoutes = require("./routes/gmail.routes");
+
+const app = express();
+
+app.use(express.json());
+
+app.use("/auth", authRoutes);
+app.use("/emails", gmailRoutes);
+
+app.get("/", (req, res) => {
+    res.send("ResearchPulse Backend is running!");
+});
+
+const PORT = process.env.PORT || 3000;
+
+const startServer = async () => {
+    try {
+        const tokens = await loadTokens();
+
+        if (tokens) {
+            oauth2Client.setCredentials(tokens);
+            console.log("Saved Gmail credentials loaded.");
+        } else {
+            console.log("Gmail authentication required.");
+        }
+
+        app.listen(PORT, () => {
+            console.log(`Server running on http://localhost:${PORT}`);
+        });
+
+    } catch (error) {
+        console.error("Server initialization failed:", error.message);
+        process.exit(1);
+    }
+};
+
+startServer();

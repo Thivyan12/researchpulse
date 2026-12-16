@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: researchpulse-db
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: researchpulse_user
+      POSTGRES_PASSWORD: change_this_password
+      POSTGRES_DB: researchpulse
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U researchpulse_user -d researchpulse"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
