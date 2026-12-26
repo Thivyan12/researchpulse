@@ -31,13 +31,14 @@ model Label {
 }
 
 model SourceContent {
-  id        Int      @id @default(autoincrement())
-  messageId String   @unique @map("message_id") @db.VarChar(255)
-  content   String   @db.Text
-  resourceId Int    @map("resource_id")
-  createdAt DateTime @default(now()) @map("created_at")
+  id          Int      @id @default(autoincrement())
+  messageId   String   @unique @map("message_id") @db.VarChar(255)
+  content     String   @db.Text
+  resourceId  Int      @map("resource_id")
+  isProcessed Boolean  @default(false) @map("is_processed")
+  createdAt   DateTime @default(now()) @map("created_at")
 
-  resource Resource @relation(fields: [resourceId], references: [id])
+  resource       Resource        @relation(fields: [resourceId], references: [id])
   resourceLabels ResourceLabel[]
 
   @@map("source_contents")
