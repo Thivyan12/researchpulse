@@ -7,6 +7,11 @@ const researchPulseSchema = {
             description: "Original newsletter message ID provided in the input."
         },
 
+        resource_id: {
+            type: "integer",
+            description: "Original resource ID provided in the input."
+        },
+
         sections: {
             type: "array",
             description: "Meaningful sections identified from the newsletter.",
@@ -114,6 +119,7 @@ const researchPulseSchema = {
 
     required: [
         "message_id",
+        "resource_id",
         "sections"
     ],
 

@@ -17,6 +17,7 @@ const analyzeNewsletter = async ({
 
     const input = {
         message_id,
+        resource_id,
         available_labels,
         newsletter_section: newsletter_content
     };

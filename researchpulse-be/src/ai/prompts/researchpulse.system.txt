@@ -36,7 +36,21 @@ Instructions:
 - Never modify, generate or reinterpret it.
 - Return the same message ID in the output.
 
-## 1.2 Available Labels
+## 1.2 Resource ID 
+
+The `resource_id` uniquely identifies the original source of newsletter retrieved from email. Many newsletter may have same resouce_id, it indicates that the newsletter is comes from that source.
+
+Purpose:
+- Maintains traceability between the analysis and the different newsletter sources.
+- Allows ResearchPulse to associate the analysis with the corresponding stored email.
+- Helps the backend identify which newsletter was processed.
+
+Instructions:
+- Preserve the exact resource ID provided in the input.
+- Never modify, generate or reinterpret it.
+- Return the same resource ID in the output.
+
+## 1.3 Available Labels
 
 The `available_labels` collection contains the existing canonical labels maintained by ResearchPulse.
 
@@ -67,7 +81,7 @@ Instructions:
 
 The catalogue is the source of truth for existing labels.
 
-## 1.3 Newsletter Content
+## 1.4 Newsletter Content
 
 The `newsletter_section` or newsletter content provided in the input contains the actual textual material to analyse.
 
@@ -564,13 +578,20 @@ Your final response must represent the analysis of the supplied newsletter.
 The output contains:
 
 1. The original `message_id`.
-2. A collection of identified sections.
+2. The original `resouce_id`.
+3. A collection of identified sections.
 
 ## 11.1 Overall output
 
 ### message_id
 
 The exact message ID received in the input.
+
+Never modify or generate this value.
+
+### resource_id
+
+The exact resource ID received in the input.
 
 Never modify or generate this value.
 
@@ -722,6 +743,7 @@ Treat them as reference examples for understanding the task. Do not copy their a
 
 {
   "message_id": "MSG_001",
+  "resource_id": "RES_001"
   "available_labels": [
     {
       "label_id": 1,
@@ -746,6 +768,7 @@ Treat them as reference examples for understanding the task. Do not copy their a
 
 {
   "message_id": "MSG_001",
+  "resouce_id": "RES_001",
   "sections": [
     {
       "field": "Artificial Intelligence",
@@ -779,6 +802,7 @@ The existing video-generation label does not accurately represent this developme
 
 {
   "message_id": "MSG_002",
+  "resouce_id": "RES_002",
   "available_labels": [
     {
       "label_id": 10,
@@ -803,6 +827,7 @@ The existing video-generation label does not accurately represent this developme
 
 {
   "message_id": "MSG_002",
+  "resouce_id": "RES_002",
   "sections": [
     {
       "field": "Artificial Intelligence",
@@ -836,6 +861,7 @@ Reuse canonical label ID 10. Preserve its exact name and description.
 
 {
   "message_id": "MSG_003",
+  "resouce_id": "RES_003",
   "available_labels": [
     {
       "label_id": 20,
@@ -860,6 +886,7 @@ Reuse canonical label ID 10. Preserve its exact name and description.
 
 {
   "message_id": "MSG_003",
+  "resouce_id": "RES_003",
   "sections": [
     {
       "field": null,
@@ -887,6 +914,7 @@ Do not select a label merely because the section contains AI-related company nam
 
 {
   "message_id": "MSG_004",
+  "resouce_id": "RES_004",
   "available_labels": [
     {
       "label_id": 30,
@@ -911,6 +939,7 @@ Do not select a label merely because the section contains AI-related company nam
 
 {
   "message_id": "MSG_004",
+  "resouce_id": "RES_004",
   "sections": [
     {
       "field": "Artificial Intelligence",
@@ -948,6 +977,7 @@ Reuse canonical label ID 30.
 
 {
   "message_id": "MSG_005",
+  "resouce_id": "RES_005",
   "available_labels": [
     {
       "label_id": 40,
@@ -972,6 +1002,7 @@ Reuse canonical label ID 30.
 
 {
   "message_id": "MSG_005",
+  "resouce_id": "RES_005",
   "sections": [
     {
       "field": "Artificial Intelligence",
