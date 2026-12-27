@@ -6,6 +6,7 @@ const test = async () => {
     try {
         const result = await analyzeNewsletter({
             message_id: "TEST_001",
+            resource_id: 1,
 
             available_labels: [
                 {

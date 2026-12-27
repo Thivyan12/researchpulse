@@ -38,7 +38,7 @@ Instructions:
 
 ## 1.2 Resource ID 
 
-The `resource_id` uniquely identifies the original source of newsletter retrieved from email. Many newsletter may have same resouce_id, it indicates that the newsletter is comes from that source.
+The `resource_id` uniquely identifies the original source of newsletter retrieved from email. Many newsletter may have same `resource_id`, it indicates that the newsletter comes from that source.
 
 Purpose:
 - Maintains traceability between the analysis and the different newsletter sources.
@@ -578,7 +578,7 @@ Your final response must represent the analysis of the supplied newsletter.
 The output contains:
 
 1. The original `message_id`.
-2. The original `resouce_id`.
+2. The original `resource_id`.
 3. A collection of identified sections.
 
 ## 11.1 Overall output
@@ -743,7 +743,7 @@ Treat them as reference examples for understanding the task. Do not copy their a
 
 {
   "message_id": "MSG_001",
-  "resource_id": "RES_001"
+  "resource_id": 1,
   "available_labels": [
     {
       "label_id": 1,
@@ -768,7 +768,7 @@ Treat them as reference examples for understanding the task. Do not copy their a
 
 {
   "message_id": "MSG_001",
-  "resouce_id": "RES_001",
+  "resource_id": 1,
   "sections": [
     {
       "field": "Artificial Intelligence",
@@ -802,7 +802,7 @@ The existing video-generation label does not accurately represent this developme
 
 {
   "message_id": "MSG_002",
-  "resouce_id": "RES_002",
+  "resource_id": 2,
   "available_labels": [
     {
       "label_id": 10,
@@ -827,7 +827,7 @@ The existing video-generation label does not accurately represent this developme
 
 {
   "message_id": "MSG_002",
-  "resouce_id": "RES_002",
+  "resource_id": 2,
   "sections": [
     {
       "field": "Artificial Intelligence",
@@ -861,7 +861,7 @@ Reuse canonical label ID 10. Preserve its exact name and description.
 
 {
   "message_id": "MSG_003",
-  "resouce_id": "RES_003",
+  "resource_id": 3,
   "available_labels": [
     {
       "label_id": 20,
@@ -886,7 +886,7 @@ Reuse canonical label ID 10. Preserve its exact name and description.
 
 {
   "message_id": "MSG_003",
-  "resouce_id": "RES_003",
+  "resource_id": 3,
   "sections": [
     {
       "field": null,
@@ -914,7 +914,7 @@ Do not select a label merely because the section contains AI-related company nam
 
 {
   "message_id": "MSG_004",
-  "resouce_id": "RES_004",
+  "resource_id": 4,
   "available_labels": [
     {
       "label_id": 30,
@@ -939,7 +939,7 @@ Do not select a label merely because the section contains AI-related company nam
 
 {
   "message_id": "MSG_004",
-  "resouce_id": "RES_004",
+  "resource_id": 4,
   "sections": [
     {
       "field": "Artificial Intelligence",
@@ -977,7 +977,7 @@ Reuse canonical label ID 30.
 
 {
   "message_id": "MSG_005",
-  "resouce_id": "RES_005",
+  "resource_id": 5,
   "available_labels": [
     {
       "label_id": 40,
@@ -1002,7 +1002,7 @@ Reuse canonical label ID 30.
 
 {
   "message_id": "MSG_005",
-  "resouce_id": "RES_005",
+  "resource_id": 5,
   "sections": [
     {
       "field": "Artificial Intelligence",

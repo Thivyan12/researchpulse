@@ -7,6 +7,7 @@ const { loadTokens } = require("./utils/tokenStore");
 
 const authRoutes = require("./routes/auth.routes");
 const gmailRoutes = require("./routes/gmail.routes");
+const pipelineRoutes = require("./routes/pipeline.routes");
 
 const app = express();
 
@@ -14,6 +15,7 @@ app.use(express.json());
 
 app.use("/auth", authRoutes);
 app.use("/emails", gmailRoutes);
+app.use("/pipeline", pipelineRoutes);
 
 app.get("/", (req, res) => {
     res.send("ResearchPulse Backend is running!");
