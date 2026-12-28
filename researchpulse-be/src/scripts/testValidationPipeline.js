@@ -16,6 +16,10 @@ const {
     NEWSLETTER_STATUS,
     processUnprocessedNewsletters
 } = require("../ai/pipeline/processNewsletters");
+const {
+    QUEUE_STATE,
+    createPipelineQueueManager
+} = require("../ai/pipeline/pipelineQueueManager");
 
 const CANONICAL_LABELS = [
     {
@@ -739,6 +743,180 @@ async function main() {
         assert.strictEqual(dbErrorItem.status, NEWSLETTER_STATUS.FAILED);
         assert.ok(dbErrorItem.errors.some((e) => e.code === "DB_PERSISTENCE_ERROR"));
         assert.deepStrictEqual(failedIds, ["MSG_SHOULD_FAIL", "MSG_DB_ERR"]);
+    });
+
+    // =========================================================================
+    // UNIFIED QUEUE MANAGER TESTS (DYNAMIC QUEUE, ETA, ISOLATION, GRACEFUL STOP)
+    // =========================================================================
+
+    await runTest("Queue manager: dynamic mid-run enqueuing, rolling-average ETA, and live percentage", async () => {
+        const order = [];
+        let releaseFirst;
+        const firstStarted = new Promise((resolve) => {
+            releaseFirst = resolve;
+        });
+        let continueFirst;
+        const firstGate = new Promise((resolve) => {
+            continueFirst = resolve;
+        });
+
+        const records = [
+            { sourceContentId: 1, messageId: "MSG_Q1", resourceId: 1, resourceName: "Source A" },
+            { sourceContentId: 2, messageId: "MSG_Q2", resourceId: 1, resourceName: "Source A" }
+        ];
+
+        const queue = createPipelineQueueManager({
+            fetchEligibleFn: async ({ messageIds }) =>
+                records.filter((r) => !messageIds || messageIds.includes(r.messageId)),
+            processOneFn: async ({ messageIds }) => {
+                const id = messageIds[0];
+                order.push(id);
+
+                if (id === "MSG_Q1") {
+                    releaseFirst();
+                    await firstGate;
+                    await new Promise((r) => setTimeout(r, 30));
+                } else {
+                    await new Promise((r) => setTimeout(r, 20));
+                }
+
+                return {
+                    total: 1,
+                    completedCount: 1,
+                    failedCount: 0,
+                    items: [{ message_id: id, attempts: 1, retryCount: 0, persistenceResult: { createdLabels: [], resourceLabels: [] } }]
+                };
+            }
+        });
+
+        // Start Newsletter 1
+        const startRes = await queue.enqueueNewsletters({ messageIds: ["MSG_Q1"] });
+        assert.strictEqual(startRes.started, true);
+        assert.strictEqual(startRes.enqueuedCount, 1);
+
+        await firstStarted;
+
+        // While MSG_Q1 is actively processing, enqueue MSG_Q2
+        const midSnapBefore = queue.getStatusSnapshot();
+        assert.strictEqual(midSnapBefore.avgDurationMs, null);
+        assert.strictEqual(midSnapBefore.estimatedRemainingMs, null);
+
+        const secondRes = await queue.enqueueNewsletters({ messageIds: ["MSG_Q2"] });
+        assert.strictEqual(secondRes.alreadyRunning, true);
+        assert.strictEqual(secondRes.enqueuedCount, 1);
+        assert.strictEqual(secondRes.snapshot.totalEnqueued, 2);
+        assert.strictEqual(secondRes.snapshot.statusByMessageId.MSG_Q1.state, "processing");
+        assert.strictEqual(secondRes.snapshot.statusByMessageId.MSG_Q2.state, "queued");
+        assert.strictEqual(secondRes.snapshot.statusByMessageId.MSG_Q2.position, 1);
+
+        // Release MSG_Q1 and let queue finish
+        continueFirst();
+        const finalSnap = await queue.waitForIdle();
+
+        assert.deepStrictEqual(order, ["MSG_Q1", "MSG_Q2"]);
+        assert.strictEqual(finalSnap.state, QUEUE_STATE.COMPLETED);
+        assert.strictEqual(finalSnap.completedCount, 2);
+        assert.strictEqual(finalSnap.failedCount, 0);
+        assert.strictEqual(finalSnap.percentComplete, 100);
+        assert.ok(finalSnap.avgDurationMs >= 15);
+        assert.strictEqual(finalSnap.estimatedRemainingMs, 0);
+    });
+
+    await runTest("Queue manager: isolates unexpected errors on one newsletter without affecting others", async () => {
+        const markedFailed = [];
+        const records = [
+            { sourceContentId: 1, messageId: "MSG_E1", resourceId: 1, resourceName: "Source A" },
+            { sourceContentId: 2, messageId: "MSG_E2", resourceId: 1, resourceName: "Source A" },
+            { sourceContentId: 3, messageId: "MSG_E3", resourceId: 1, resourceName: "Source A" }
+        ];
+
+        const queue = createPipelineQueueManager({
+            fetchEligibleFn: async () => records,
+            processOneFn: async ({ messageIds }) => {
+                const id = messageIds[0];
+                if (id === "MSG_E2") {
+                    throw new Error("Simulated unexpected Gemini SDK crash");
+                }
+                return {
+                    total: 1,
+                    completedCount: 1,
+                    failedCount: 0,
+                    items: [{ message_id: id, attempts: 1, retryCount: 0, persistenceResult: { createdLabels: [], resourceLabels: [] } }]
+                };
+            },
+            markFailedFn: async (messageId) => {
+                markedFailed.push(messageId);
+            }
+        });
+
+        await queue.enqueueNewsletters({});
+        const finalSnap = await queue.waitForIdle();
+
+        assert.strictEqual(finalSnap.state, QUEUE_STATE.COMPLETED);
+        assert.strictEqual(finalSnap.completedCount, 2);
+        assert.strictEqual(finalSnap.failedCount, 1);
+        assert.strictEqual(finalSnap.percentComplete, 100);
+        assert.deepStrictEqual(markedFailed, ["MSG_E2"]);
+    });
+
+    await runTest("Queue manager: graceful stop finishes active newsletter and resets unstarted items to pending", async () => {
+        const processed = [];
+        const resetToPendingCalls = [];
+
+        let notifyFirstRunning;
+        const firstRunning = new Promise((resolve) => {
+            notifyFirstRunning = resolve;
+        });
+        let finishFirst;
+        const firstBlocker = new Promise((resolve) => {
+            finishFirst = resolve;
+        });
+
+        const records = [
+            { sourceContentId: 1, messageId: "MSG_S1", resourceId: 1, resourceName: "Source A" },
+            { sourceContentId: 2, messageId: "MSG_S2", resourceId: 1, resourceName: "Source A" },
+            { sourceContentId: 3, messageId: "MSG_S3", resourceId: 1, resourceName: "Source A" }
+        ];
+
+        const queue = createPipelineQueueManager({
+            fetchEligibleFn: async () => records,
+            processOneFn: async ({ messageIds }) => {
+                const id = messageIds[0];
+                processed.push(id);
+                if (id === "MSG_S1") {
+                    notifyFirstRunning();
+                    await firstBlocker;
+                }
+                return {
+                    total: 1,
+                    completedCount: 1,
+                    failedCount: 0,
+                    items: [{ message_id: id, attempts: 1, retryCount: 0, persistenceResult: { createdLabels: [], resourceLabels: [] } }]
+                };
+            },
+            resetToPendingFn: async (ids) => {
+                resetToPendingCalls.push(ids);
+                return { count: ids.length };
+            }
+        });
+
+        await queue.enqueueNewsletters({});
+        await firstRunning;
+
+        // Request graceful stop while MSG_S1 is actively processing
+        const stopRes = queue.requestStop();
+        assert.strictEqual(stopRes.stopping, true);
+        assert.strictEqual(stopRes.snapshot.state, QUEUE_STATE.STOPPING);
+
+        // Allow MSG_S1 to finish cleanly
+        finishFirst();
+        const stoppedSnap = await queue.waitForIdle();
+
+        assert.strictEqual(stoppedSnap.state, QUEUE_STATE.STOPPED);
+        assert.deepStrictEqual(processed, ["MSG_S1"]);
+        assert.strictEqual(stoppedSnap.completedCount, 1);
+        assert.strictEqual(stoppedSnap.cancelledCount, 2);
+        assert.deepStrictEqual(resetToPendingCalls, [["MSG_S2", "MSG_S3"]]);
     });
 
     console.log(`\nAll ${passed} tests passed!`);

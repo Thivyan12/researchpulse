@@ -56,12 +56,16 @@ async function fetchLabelCatalogue(tx = null) {
  * and processing the same SourceContent rows simultaneously.
  */
 async function claimUnprocessedNewsletters(options = {}, tx = null) {
-    const { limit, messageIds } = options;
+    const { limit, messageIds, includeFailed = false } = options;
 
     const run = async (client) => {
+        const statusCondition = includeFailed
+            ? Prisma.sql`status IN ('pending'::"ProcessingStatus", 'failed'::"ProcessingStatus")`
+            : Prisma.sql`status = 'pending'::"ProcessingStatus"`;
+
         const conditions = [
             Prisma.sql`is_processed = false`,
-            Prisma.sql`status = 'pending'::"ProcessingStatus"`
+            statusCondition
         ];
 
         if (Array.isArray(messageIds) && messageIds.length > 0) {

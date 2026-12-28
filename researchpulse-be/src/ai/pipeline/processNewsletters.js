@@ -66,13 +66,29 @@ async function evaluateSingleNewsletter({
     isFinalAttempt,
     analyzeFn,
     validateStructureFn,
-    validateBusinessFn
+    validateBusinessFn,
+    log
 }) {
     item.status = NEWSLETTER_STATUS.PROCESSING;
     item.needsRetry = false;
     item.attempts += 1;
 
+    const attemptLabel = retryContext
+        ? `Retry ${retryContext.retry_attempt} (Attempt ${item.attempts})`
+        : `Initial Attempt (${item.attempts})`;
+
+    log("GEMINI_REQUEST_START", {
+        message_id: item.message_id,
+        resource_id: item.resource_id,
+        attempt: attemptLabel,
+        availableLabelsCount: availableLabels.length,
+        contentLength: (item.newsletter_content || "").length,
+        isRetry: Boolean(retryContext),
+        previousErrors: retryContext ? retryContext.validation_errors : undefined
+    });
+
     let rawResponse;
+    const startedAt = Date.now();
 
     try {
         rawResponse = await analyzeFn({
@@ -83,6 +99,7 @@ async function evaluateSingleNewsletter({
             retry_context: retryContext
         });
     } catch (apiError) {
+        const durationMs = Date.now() - startedAt;
         item.errors = [
             {
                 layer: "AI_API",
@@ -92,6 +109,13 @@ async function evaluateSingleNewsletter({
             }
         ];
 
+        log("GEMINI_API_ERROR", {
+            message_id: item.message_id,
+            attempt: attemptLabel,
+            durationMs,
+            error: apiError.message || String(apiError)
+        });
+
         if (isFinalAttempt) {
             item.status = NEWSLETTER_STATUS.FAILED;
             item.needsRetry = false;
@@ -102,7 +126,16 @@ async function evaluateSingleNewsletter({
         return;
     }
 
+    const durationMs = Date.now() - startedAt;
     item.lastResponse = rawResponse;
+
+    log("GEMINI_RESPONSE_RECEIVED", {
+        message_id: item.message_id,
+        attempt: attemptLabel,
+        durationMs,
+        responseLength: typeof rawResponse === "string" ? rawResponse.length : 0,
+        rawResponse
+    });
 
     // Layer 1: Structural Validation
     const structuralResult = validateStructureFn(rawResponse);
@@ -110,6 +143,12 @@ async function evaluateSingleNewsletter({
     if (!structuralResult.valid) {
         item.errors = structuralResult.errors;
 
+        log("LAYER1_VALIDATION_FAILED", {
+            message_id: item.message_id,
+            attempt: attemptLabel,
+            errors: structuralResult.errors
+        });
+
         if (isFinalAttempt) {
             item.status = NEWSLETTER_STATUS.FAILED;
             item.needsRetry = false;
@@ -119,6 +158,12 @@ async function evaluateSingleNewsletter({
         }
         return;
     }
+
+    log("LAYER1_VALIDATION_PASSED", {
+        message_id: item.message_id,
+        attempt: attemptLabel,
+        sectionsCount: structuralResult.data.sections.length
+    });
 
     // Layer 2: Business Validation (isolated from DB outages)
     let businessResult;
@@ -143,11 +188,23 @@ async function evaluateSingleNewsletter({
         ];
         item.status = NEWSLETTER_STATUS.FAILED;
         item.needsRetry = false;
+
+        log("LAYER2_DB_ERROR", {
+            message_id: item.message_id,
+            attempt: attemptLabel,
+            error: dbError.message || String(dbError)
+        });
         return;
     }
 
     if (!businessResult.valid) {
         item.errors = businessResult.errors;
+
+        log("LAYER2_VALIDATION_FAILED", {
+            message_id: item.message_id,
+            attempt: attemptLabel,
+            errors: businessResult.errors
+        });
 
         if (isFinalAttempt) {
             item.status = NEWSLETTER_STATUS.FAILED;
@@ -164,6 +221,12 @@ async function evaluateSingleNewsletter({
     item.errors = [];
     item.needsRetry = false;
     item.status = NEWSLETTER_STATUS.COMPLETED;
+
+    log("LAYER2_VALIDATION_PASSED", {
+        message_id: item.message_id,
+        attempt: attemptLabel,
+        sectionsCount: structuralResult.data.sections.length
+    });
 }
 
 /**
@@ -181,12 +244,28 @@ async function evaluateSingleNewsletter({
  *      and status = "completed".
  *    - Failed items: update status = "failed" while keeping isProcessed = false.
  */
+function createDefaultVerboseLogger() {
+    return (event, payload) => {
+        const ts = new Date().toISOString();
+        if (event === "GEMINI_RESPONSE_RECEIVED") {
+            console.log(
+                `[${ts}] [Pipeline] ${event} | message_id=${payload.message_id} | ${payload.attempt} | ${payload.durationMs}ms | ${payload.responseLength} chars`
+            );
+            return;
+        }
+        console.log(`[${ts}] [Pipeline] ${event}`, JSON.stringify(payload));
+    };
+}
+
 async function processUnprocessedNewsletters(options = {}) {
     const {
         limit,
         messageIds,
+        includeFailed = false,
         maxRetries: maxRetriesOption,
         delayMs: delayMsOption,
+        verbose = false,
+        onEvent = null,
         // Dependency injection hooks (useful for testing)
         prepareBatchFn = prepareNewsletterBatch,
         fetchCatalogueFn = fetchLabelCatalogue,
@@ -197,13 +276,35 @@ async function processUnprocessedNewsletters(options = {}) {
         markFailedFn = markNewsletterFailed
     } = options;
 
+    const log =
+        typeof onEvent === "function"
+            ? onEvent
+            : verbose
+                ? createDefaultVerboseLogger()
+                : () => {};
+
     const maxRetries = resolveMaxRetries(maxRetriesOption);
     const delayMs = resolveDelayMs(delayMsOption);
 
     // Step 1: Pre-processing (atomic transactional claim + label catalogue load)
     const { availableLabels: initialLabels, newsletters } = await prepareBatchFn({
         limit,
-        messageIds
+        messageIds,
+        includeFailed
+    });
+
+    log("PREPROCESSING_COMPLETE", {
+        availableLabelsCount: initialLabels.length,
+        claimedCount: newsletters.length,
+        claimedNewsletters: newsletters.map((nl) => ({
+            message_id: nl.message_id,
+            resource_id: nl.resource_id,
+            contentLength: (nl.newsletter_content || "").length,
+            preview: (nl.newsletter_content || "")
+                .replace(/\s+/g, " ")
+                .trim()
+                .slice(0, 140)
+        }))
     });
 
     if (newsletters.length === 0) {
@@ -231,7 +332,8 @@ async function processUnprocessedNewsletters(options = {}) {
             isFinalAttempt: maxRetries === 0,
             analyzeFn,
             validateStructureFn,
-            validateBusinessFn
+            validateBusinessFn,
+            log
         });
 
         if (delayMs > 0 && i < trackedItems.length - 1) {
@@ -249,11 +351,23 @@ async function processUnprocessedNewsletters(options = {}) {
             break;
         }
 
+        log("RETRY_ROUND_START", {
+            retry,
+            maxRetries,
+            queueLength: retryQueue.length,
+            messageIds: retryQueue.map((item) => item.message_id)
+        });
+
         // Refresh canonical label catalogue inside a read transaction before retry pass
         try {
             const refreshedCatalogue = await fetchCatalogueFn();
             currentAvailableLabels = refreshedCatalogue.availableLabels;
         } catch (dbError) {
+            log("CATALOGUE_REFRESH_DB_ERROR", {
+                retry,
+                error: dbError.message || String(dbError)
+            });
+
             for (const item of retryQueue) {
                 item.status = NEWSLETTER_STATUS.FAILED;
                 item.needsRetry = false;
@@ -289,7 +403,8 @@ async function processUnprocessedNewsletters(options = {}) {
                 isFinalAttempt: retry >= maxRetries,
                 analyzeFn,
                 validateStructureFn,
-                validateBusinessFn
+                validateBusinessFn,
+                log
             });
 
             if (delayMs > 0 && i < retryQueue.length - 1) {
@@ -299,6 +414,15 @@ async function processUnprocessedNewsletters(options = {}) {
     }
 
     // Step 5: Transactional DB persistence for completed items and status="failed" for failed items
+    log("PERSISTENCE_START", {
+        completedCount: trackedItems.filter(
+            (item) => item.status === NEWSLETTER_STATUS.COMPLETED
+        ).length,
+        failedCount: trackedItems.filter(
+            (item) => item.status === NEWSLETTER_STATUS.FAILED
+        ).length
+    });
+
     await persistBatchResults(trackedItems, {
         persistSingle: persistSingleFn,
         markFailed: markFailedFn
@@ -310,6 +434,11 @@ async function processUnprocessedNewsletters(options = {}) {
     const failedCount = trackedItems.filter(
         (item) => item.status === NEWSLETTER_STATUS.FAILED
     ).length;
+
+    log("PERSISTENCE_COMPLETE", {
+        completedCount,
+        failedCount
+    });
 
     return {
         total: trackedItems.length,

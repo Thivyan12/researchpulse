@@ -351,39 +351,39 @@ function validateBusinessAgainstContext(parsedResponse, expectedInput, dbContext
  */
 async function validateBusiness(parsedResponse, expectedInput, tx = null) {
     const loadContext = async (client) => {
-        const [sourceContent, resource, labels] = await Promise.all([
-            client.sourceContent.findUnique({
-                where: {
-                    messageId: expectedInput.message_id
-                },
-                select: {
-                    id: true,
-                    messageId: true,
-                    resourceId: true,
-                    isProcessed: true,
-                    status: true
-                }
-            }),
-            client.resource.findUnique({
-                where: {
-                    id: expectedInput.resource_id
-                },
-                select: {
-                    id: true,
-                    name: true
-                }
-            }),
-            client.label.findMany({
-                select: {
-                    id: true,
-                    name: true,
-                    description: true
-                },
-                orderBy: {
-                    id: "asc"
-                }
-            })
-        ]);
+        const sourceContent = await client.sourceContent.findUnique({
+            where: {
+                messageId: expectedInput.message_id
+            },
+            select: {
+                id: true,
+                messageId: true,
+                resourceId: true,
+                isProcessed: true,
+                status: true
+            }
+        });
+
+        const resource = await client.resource.findUnique({
+            where: {
+                id: expectedInput.resource_id
+            },
+            select: {
+                id: true,
+                name: true
+            }
+        });
+
+        const labels = await client.label.findMany({
+            select: {
+                id: true,
+                name: true,
+                description: true
+            },
+            orderBy: {
+                id: "asc"
+            }
+        });
 
         return { sourceContent, resource, labels };
     };
