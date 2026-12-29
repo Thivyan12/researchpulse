@@ -319,6 +319,10 @@ function createPipelineQueueManager(deps = {}) {
                             currentItem.stage = "VALIDATING_STRUCTURE";
                             break;
                         case "LAYER1_VALIDATION_PASSED":
+                            currentItem.stage = "ANALYZING_LABELS";
+                            break;
+                        case "LABEL_ANALYSIS_COMPLETED":
+                        case "LABEL_ANALYSIS_SKIPPED":
                             currentItem.stage = "VALIDATING_BUSINESS";
                             break;
                         case "LAYER1_VALIDATION_FAILED":

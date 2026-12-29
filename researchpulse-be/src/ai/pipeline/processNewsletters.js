@@ -6,10 +6,12 @@ const {
     createNewsletterTrackingItems
 } = require("../preprocessing/prepareNewsletterBatch");
 const { validateStructure } = require("../validation/structuralValidator");
+const { processLabelAnalysis } = require("../labelAnalysis/processLabelAnalysis");
 const { validateBusiness } = require("../validation/businessValidator");
 const {
     persistNewsletterAnalysis,
     markNewsletterFailed,
+    resetNewsletterToPendingOwned,
     persistBatchResults
 } = require("../persistence/persistNewsletterAnalysis");
 
@@ -66,11 +68,14 @@ async function evaluateSingleNewsletter({
     isFinalAttempt,
     analyzeFn,
     validateStructureFn,
+    processLabelAnalysisFn,
     validateBusinessFn,
     log
 }) {
     item.status = NEWSLETTER_STATUS.PROCESSING;
     item.needsRetry = false;
+    item.resetToPendingOnFinalize = false;
+    item.labelEmbeddings = null;
     item.attempts += 1;
 
     const attemptLabel = retryContext
@@ -164,6 +169,57 @@ async function evaluateSingleNewsletter({
         attempt: attemptLabel,
         sectionsCount: structuralResult.data.sections.length
     });
+
+    // Context-Aware Sequential Label Analysis (between Layer 1 and Layer 2)
+    let labelAnalysisResult;
+
+    try {
+        labelAnalysisResult = await processLabelAnalysisFn(structuralResult.data, {
+            log
+        });
+    } catch (labelErr) {
+        labelAnalysisResult = {
+            completed: false,
+            tasks: [],
+            failedTask: null,
+            error: labelErr.message || String(labelErr),
+            embeddingsByNormalizedName: new Map()
+        };
+    }
+
+    if (!labelAnalysisResult || !labelAnalysisResult.completed) {
+        // Isolate label-analysis failure from newsletter Gemini retries:
+        // Do NOT send to newsletter retry loop, do NOT run business validation or persistence,
+        // and reset ONLY this newsletter back to pending/unprocessed with ownership verification.
+        const failedTask = labelAnalysisResult?.failedTask;
+        const path = failedTask
+            ? `$.sections[${failedTask.sectionIndex}].labels[${failedTask.labelIndex}]`
+            : "$";
+
+        item.errors = [
+            {
+                layer: "LABEL_ANALYSIS",
+                path,
+                code: "LABEL_ANALYSIS_FAILED",
+                message:
+                    labelAnalysisResult?.error ||
+                    "Context-aware label analysis did not complete for all CREATE labels."
+            }
+        ];
+        item.labelEmbeddings = null;
+        item.status = NEWSLETTER_STATUS.FAILED;
+        item.needsRetry = false;
+        item.resetToPendingOnFinalize = true;
+
+        log("LABEL_ANALYSIS_ABORTED", {
+            message_id: item.message_id,
+            attempt: attemptLabel,
+            error: item.errors[0].message
+        });
+        return;
+    }
+
+    item.labelEmbeddings = labelAnalysisResult.embeddingsByNormalizedName || new Map();
 
     // Layer 2: Business Validation (isolated from DB outages)
     let businessResult;
@@ -271,9 +327,11 @@ async function processUnprocessedNewsletters(options = {}) {
         fetchCatalogueFn = fetchLabelCatalogue,
         analyzeFn = analyzeNewsletter,
         validateStructureFn = validateStructure,
+        processLabelAnalysisFn = processLabelAnalysis,
         validateBusinessFn = validateBusiness,
         persistSingleFn = persistNewsletterAnalysis,
-        markFailedFn = markNewsletterFailed
+        markFailedFn = markNewsletterFailed,
+        resetPendingOwnedFn = resetNewsletterToPendingOwned
     } = options;
 
     const log =
@@ -332,6 +390,7 @@ async function processUnprocessedNewsletters(options = {}) {
             isFinalAttempt: maxRetries === 0,
             analyzeFn,
             validateStructureFn,
+            processLabelAnalysisFn,
             validateBusinessFn,
             log
         });
@@ -403,6 +462,7 @@ async function processUnprocessedNewsletters(options = {}) {
                 isFinalAttempt: retry >= maxRetries,
                 analyzeFn,
                 validateStructureFn,
+                processLabelAnalysisFn,
                 validateBusinessFn,
                 log
             });
@@ -425,7 +485,8 @@ async function processUnprocessedNewsletters(options = {}) {
 
     await persistBatchResults(trackedItems, {
         persistSingle: persistSingleFn,
-        markFailed: markFailedFn
+        markFailed: markFailedFn,
+        resetPendingOwned: resetPendingOwnedFn
     });
 
     const completedCount = trackedItems.filter(

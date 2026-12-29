@@ -60,9 +60,9 @@ export default function LabelsPage() {
         <div>
             <div className="page-header">
                 <div>
-                    <h1 className="page-title">Canonical Labels Taxonomy</h1>
+                    <h1 className="page-title">Labels Taxonomy</h1>
                     <p className="page-subtitle">
-                        Reference catalogue of technological development directions tracked across ResearchPulse newsletters, along with their descriptions and source coverage.
+                        Discover the technology development directions identified across your newsletters, explore their meaning, and understand how frequently they appear across different sources.
                     </p>
                 </div>
                 <div className="header-actions">
@@ -128,7 +128,7 @@ export default function LabelsPage() {
                     </h3>
                     <p style={{ fontSize: "0.88rem" }}>
                         {labels.length === 0
-                            ? "Process newsletters through the Gemini pipeline to start building the taxonomy."
+                            ? "Analyze newsletters to start building your technology taxonomy."
                             : "Try another keyword."}
                     </p>
                 </div>

@@ -14,7 +14,10 @@ async function request(path, options = {}) {
     if (!response.ok || data.success === false) {
         const message =
             data.message || data.error || `Request failed with status ${response.status}`;
-        throw new Error(message);
+        const err = new Error(message);
+        err.data = data;
+        err.status = response.status;
+        throw err;
     }
 
     return data;
@@ -24,6 +27,23 @@ export const api = {
     getDashboard: () => request("/api/dashboard"),
 
     getResources: () => request("/api/resources"),
+
+    createResource: (payload) =>
+        request("/api/resources", {
+            method: "POST",
+            body: JSON.stringify(payload)
+        }),
+
+    updateResource: (resourceId, payload) =>
+        request(`/api/resources/${resourceId}`, {
+            method: "PATCH",
+            body: JSON.stringify(payload)
+        }),
+
+    deleteResource: (resourceId) =>
+        request(`/api/resources/${resourceId}`, {
+            method: "DELETE"
+        }),
 
     getResourceAnalytics: (resourceId) =>
         request(`/api/resources/${resourceId}/analytics`),
@@ -69,6 +89,12 @@ export const api = {
     resetStuckNewsletters: () =>
         request("/pipeline/reset-stuck", {
             method: "POST"
+        }),
+
+    fetchNewsletters: (payload = {}) =>
+        request("/emails/fetch", {
+            method: "POST",
+            body: JSON.stringify(payload)
         }),
 
     syncGmailEmails: () => request("/emails")

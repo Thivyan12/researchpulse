@@ -13,6 +13,7 @@ import {
 import { api } from "../api/client";
 import StatusBadge from "../components/StatusBadge";
 import ErrorDropdown from "../components/ErrorDropdown";
+import NewsletterContentRenderer from "../components/NewsletterContentRenderer";
 
 function formatDateTime(iso) {
     if (!iso) return "—";
@@ -238,9 +239,9 @@ export default function NewsletterDetailPage() {
                 <div className="card card-padded">
                     <div className="card-header">
                         <div>
-                            <h2 className="card-title">Complete Source Content</h2>
+                            <h2 className="card-title">Newsletter Content</h2>
                             <p className="card-subtitle">
-                                Unedited plain-text body stored in SourceContent
+                                Formatted edition view with clickable references and media
                             </p>
                         </div>
                         <span className="mono" style={{ fontSize: "0.78rem", color: "#64748b" }}>
@@ -248,22 +249,22 @@ export default function NewsletterDetailPage() {
                         </span>
                     </div>
 
-                    <div className="newsletter-full-content">
-                        {newsletter.content || "No content stored for this newsletter."}
+                    <div className="newsletter-reader-scroll">
+                        <NewsletterContentRenderer content={newsletter.content} />
                     </div>
                 </div>
 
-                {/* Extracted ResourceLabels Sidebar */}
+                {/* Extracted Tech Labels Sidebar */}
                 <aside className="card card-padded">
                     <div className="card-header">
                         <div>
                             <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                                 <Tags size={17} color="#4f46e5" />
-                                Extracted Tech Labels
+                                Identified Tech Directions
                             </h2>
                             <p className="card-subtitle">
-                                Mapped in ResourceLabel ({newsletter.totalOccurrences} total occurrence
-                                {newsletter.totalOccurrences === 1 ? "" : "s"})
+                                {newsletter.totalOccurrences} total mention
+                                {newsletter.totalOccurrences === 1 ? "" : "s"} identified in this issue
                             </p>
                         </div>
                     </div>
@@ -272,8 +273,8 @@ export default function NewsletterDetailPage() {
                         <div className="empty-state" style={{ padding: "32px 16px" }}>
                             <p style={{ fontSize: "0.86rem" }}>
                                 {newsletter.isProcessed
-                                    ? "No technological development labels were extracted for this newsletter."
-                                    : "This newsletter has not been processed by Gemini yet."}
+                                    ? "No technological development directions were identified in this issue."
+                                    : "This newsletter has not been analyzed yet."}
                             </p>
                         </div>
                     ) : (

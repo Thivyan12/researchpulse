@@ -12,8 +12,6 @@ import {
     Pie,
     Cell,
     Legend,
-    AreaChart,
-    Area,
     RadarChart,
     PolarGrid,
     PolarAngleAxis,
@@ -25,6 +23,7 @@ import {
     Loader2,
     BarChart3,
     PieChart as PieChartIcon,
+    Compass,
     TrendingUp,
     Newspaper,
     Tags,
@@ -44,6 +43,12 @@ const CHART_COLORS = [
     "#e11d48",
     "#4f46e5",
     "#64748b"
+];
+
+const CHART_TABS = [
+    { id: "horizontal_bar", label: "Horizontal Bar", icon: BarChart3 },
+    { id: "pie_distribution", label: "Pie Distribution", icon: PieChartIcon },
+    { id: "coverage_radar", label: "Coverage Radar", icon: Compass }
 ];
 
 function truncate(text, max = 28) {
@@ -95,7 +100,7 @@ export default function SourceAnalyticsPage() {
     const [analytics, setAnalytics] = useState(null);
     const [loadingAnalytics, setLoadingAnalytics] = useState(false);
     const [error, setError] = useState(null);
-    const [thirdChartMode, setThirdChartMode] = useState("timeline"); // "timeline" | "radar"
+    const [activeChartTab, setActiveChartTab] = useState("horizontal_bar");
 
     const fetchSourceAnalytics = useCallback(async (resourceId) => {
         setSelectedSourceId(resourceId);
@@ -106,12 +111,7 @@ export default function SourceAnalyticsPage() {
         try {
             const data = await api.getResourceAnalytics(resourceId);
             setAnalytics(data);
-            // Automatically pick radar if there is only 1 date bucket, while still allowing manual toggle
-            if (data.charts.timeline.length <= 1 && data.charts.coverageComparison.length >= 3) {
-                setThirdChartMode("radar");
-            } else {
-                setThirdChartMode("timeline");
-            }
+            setActiveChartTab("horizontal_bar");
         } catch (err) {
             setError(err.message);
         } finally {
@@ -153,7 +153,7 @@ export default function SourceAnalyticsPage() {
                 <div>
                     <h1 className="page-title">Source Trend Analytics</h1>
                     <p className="page-subtitle">
-                        Select a newsletter source below to analyze its technology development directions using ResourceLabel occurrence intelligence across three visualizations.
+                        Explore technology development directions and emerging trends identified across your subscribed newsletter sources.
                     </p>
                 </div>
                 <div className="header-actions">
@@ -227,9 +227,9 @@ export default function SourceAnalyticsPage() {
             {!loadingSources && !selectedSourceId && !error && (
                 <div className="empty-state">
                     <BarChart3 size={34} color="#2563eb" />
-                    <h3>Select a newsletter source to inspect its tech trends</h3>
+                    <h3>Select a newsletter source to explore its trends</h3>
                     <p style={{ fontSize: "0.9rem", maxWidth: 480 }}>
-                        Click one of the source cards above to load horizontal bar, pie distribution, and trend momentum charts powered by the ResourceLabel table.
+                        Select a newsletter source to explore its technology trends through interactive visualizations.
                     </p>
                 </div>
             )}
@@ -242,7 +242,7 @@ export default function SourceAnalyticsPage() {
                         <div>
                             <strong>Loading source trend analytics…</strong>
                             <p style={{ fontSize: "0.85rem", marginTop: 4 }}>
-                                Querying ResourceLabel occurrence distributions and building charts.
+                                Preparing trend distributions and interactive visualizations.
                             </p>
                         </div>
                     </div>
@@ -300,7 +300,7 @@ export default function SourceAnalyticsPage() {
                                 </div>
                             </div>
                             <div className="kpi-value">{analytics.kpis.totalOccurrences}</div>
-                            <div className="kpi-meta">Sum of ResourceLabel occurrence counts</div>
+                            <div className="kpi-meta">Total trend mentions across analyzed issues</div>
                         </div>
 
                         <div className="kpi-card">
@@ -311,268 +311,216 @@ export default function SourceAnalyticsPage() {
                                 </div>
                             </div>
                             <div className="kpi-value">{analytics.kpis.avgOccurrencesPerNewsletter}</div>
-                            <div className="kpi-meta">Average label occurrences per processed issue</div>
+                            <div className="kpi-meta">Average trend signals per analyzed issue</div>
                         </div>
                     </div>
 
                     {analytics.allLabels.length === 0 ? (
                         <div className="empty-state">
                             <Tags size={30} color="#64748b" />
-                            <h3>No processed label data for {analytics.resource.name} yet</h3>
+                            <h3>No analyzed trend data for {analytics.resource.name} yet</h3>
                             <p style={{ fontSize: "0.88rem", maxWidth: 460 }}>
-                                Once newsletters from this source are processed by the Gemini pipeline, their extracted ResourceLabel trends will appear here.
+                                Once newsletters from this source are analyzed, their technology development trends will appear here.
                             </p>
                             <Link
                                 to={`/newsletters?processed=false&resourceId=${analytics.resource.id}`}
                                 className="btn btn-primary"
                                 style={{ marginTop: 8 }}
                             >
-                                Process Unprocessed Issues <ArrowRight size={15} />
+                                Analyze Unprocessed Issues <ArrowRight size={15} />
                             </Link>
                         </div>
                     ) : (
                         <>
-                            {/* Visualizations 1 & 2: Horizontal Bar Chart + Pie Chart */}
-                            <div className="charts-grid-2">
-                                {/* Chart 1: Horizontal Bar Chart */}
-                                <div className="card card-padded">
-                                    <div className="card-header">
-                                        <div>
-                                            <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                                <BarChart3 size={18} color="#2563eb" />
-                                                Top Tech Directions (Horizontal Bar)
-                                            </h2>
-                                            <p className="card-subtitle">
-                                                Ranked by total section occurrences in {analytics.resource.name}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="chart-box-tall">
-                                        <ResponsiveContainer width="100%" height="100%">
-                                            <BarChart
-                                                data={analytics.charts.horizontalBar}
-                                                layout="vertical"
-                                                margin={{ top: 8, right: 24, left: 10, bottom: 8 }}
-                                            >
-                                                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
-                                                <XAxis
-                                                    type="number"
-                                                    allowDecimals={false}
-                                                    tick={{ fontSize: 12, fill: "#64748b" }}
-                                                />
-                                                <YAxis
-                                                    type="category"
-                                                    dataKey="labelName"
-                                                    width={180}
-                                                    tickFormatter={(v) => truncate(v, 24)}
-                                                    tick={{ fontSize: 12, fill: "#334155", fontWeight: 500 }}
-                                                />
-                                                <Tooltip content={<CustomBarTooltip />} />
-                                                <Bar
-                                                    dataKey="totalOccurrences"
-                                                    name="Occurrences"
-                                                    radius={[0, 6, 6, 0]}
-                                                    barSize={20}
-                                                >
-                                                    {analytics.charts.horizontalBar.map((entry, idx) => (
-                                                        <Cell
-                                                            key={entry.labelId}
-                                                            fill={CHART_COLORS[idx % CHART_COLORS.length]}
-                                                        />
-                                                    ))}
-                                                </Bar>
-                                            </BarChart>
-                                        </ResponsiveContainer>
-                                    </div>
-                                </div>
-
-                                {/* Chart 2: Pie / Donut Chart */}
-                                <div className="card card-padded">
-                                    <div className="card-header">
-                                        <div>
-                                            <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                                <PieChartIcon size={18} color="#7c3aed" />
-                                                Topic Share Distribution (Pie Chart)
-                                            </h2>
-                                            <p className="card-subtitle">
-                                                Proportional share of development directions across this source
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="chart-box-tall">
-                                        <ResponsiveContainer width="100%" height="100%">
-                                            <PieChart>
-                                                <Pie
-                                                    data={analytics.charts.pieDistribution}
-                                                    dataKey="value"
-                                                    nameKey="name"
-                                                    cx="50%"
-                                                    cy="45%"
-                                                    innerRadius={62}
-                                                    outerRadius={112}
-                                                    paddingAngle={2.5}
-                                                >
-                                                    {analytics.charts.pieDistribution.map((entry, idx) => (
-                                                        <Cell
-                                                            key={entry.name}
-                                                            fill={CHART_COLORS[idx % CHART_COLORS.length]}
-                                                        />
-                                                    ))}
-                                                </Pie>
-                                                <Tooltip
-                                                    contentStyle={{
-                                                        borderRadius: 10,
-                                                        border: "1px solid #e2e8f0",
-                                                        boxShadow: "0 6px 18px rgba(15,23,42,0.08)"
-                                                    }}
-                                                    formatter={(value, name, props) => [
-                                                        `${value} occurrences (${props.payload.sharePercent}%)`,
-                                                        name
-                                                    ]}
-                                                />
-                                                <Legend
-                                                    verticalAlign="bottom"
-                                                    height={62}
-                                                    formatter={(value) => truncate(value, 24)}
-                                                    wrapperStyle={{ fontSize: "12px" }}
-                                                />
-                                            </PieChart>
-                                        </ResponsiveContainer>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Visualization 3: Trend Momentum Area Chart / Coverage Radar Chart */}
+                            {/* Tabbed Visualization Panel */}
                             <div className="card card-padded" style={{ marginBottom: 22 }}>
-                                <div className="card-header">
-                                    <div>
-                                        <h2 className="card-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                            <TrendingUp size={18} color="#059669" />
-                                            {thirdChartMode === "timeline"
-                                                ? "Trend Activity Over Time (Area Chart)"
-                                                : "Trend Depth vs. Newsletter Reach (Radar Chart)"}
-                                        </h2>
-                                        <p className="card-subtitle">
-                                            {thirdChartMode === "timeline"
-                                                ? "Tracks total trend occurrences and unique development directions across newsletter dates"
-                                                : "Compares total section occurrences against distinct newsletter mentions for top labels"}
-                                        </p>
-                                    </div>
-                                    <div className="filter-group">
-                                        <button
-                                            type="button"
-                                            className={`filter-pill ${thirdChartMode === "timeline" ? "active" : ""}`}
-                                            onClick={() => setThirdChartMode("timeline")}
-                                        >
-                                            Timeline Area
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={`filter-pill ${thirdChartMode === "radar" ? "active" : ""}`}
-                                            onClick={() => setThirdChartMode("radar")}
-                                        >
-                                            Coverage Radar
-                                        </button>
-                                    </div>
+                                <div className="chart-tabs-bar" role="tablist" aria-label="Trend visualizations">
+                                    {CHART_TABS.map(({ id, label, icon: Icon }) => {
+                                        const isActive = activeChartTab === id;
+                                        return (
+                                            <button
+                                                key={id}
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={isActive}
+                                                className={`chart-tab-btn ${isActive ? "active" : ""}`}
+                                                onClick={() => setActiveChartTab(id)}
+                                            >
+                                                <Icon size={16} />
+                                                <span>{label}</span>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
 
-                                <div className="chart-box">
-                                    {thirdChartMode === "timeline" ? (
-                                        <ResponsiveContainer width="100%" height="100%">
-                                            <AreaChart
-                                                data={analytics.charts.timeline}
-                                                margin={{ top: 10, right: 24, left: 0, bottom: 8 }}
-                                            >
-                                                <defs>
-                                                    <linearGradient id="srcOccGrad" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="5%" stopColor="#059669" stopOpacity={0.3} />
-                                                        <stop offset="95%" stopColor="#059669" stopOpacity={0.02} />
-                                                    </linearGradient>
-                                                    <linearGradient id="srcLblGrad" x1="0" y1="0" x2="0" y2="1">
-                                                        <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.25} />
-                                                        <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.02} />
-                                                    </linearGradient>
-                                                </defs>
-                                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                                <XAxis dataKey="date" tick={{ fontSize: 12, fill: "#64748b" }} />
-                                                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#64748b" }} />
-                                                <Tooltip
-                                                    contentStyle={{
-                                                        borderRadius: 10,
-                                                        border: "1px solid #e2e8f0",
-                                                        boxShadow: "0 6px 18px rgba(15,23,42,0.08)"
-                                                    }}
-                                                />
-                                                <Legend />
-                                                <Area
-                                                    type="monotone"
-                                                    dataKey="totalOccurrences"
-                                                    name="Total Occurrences"
-                                                    stroke="#059669"
-                                                    strokeWidth={2.5}
-                                                    fill="url(#srcOccGrad)"
-                                                />
-                                                <Area
-                                                    type="monotone"
-                                                    dataKey="uniqueLabels"
-                                                    name="Unique Labels"
-                                                    stroke="#7c3aed"
-                                                    strokeWidth={2.2}
-                                                    fill="url(#srcLblGrad)"
-                                                />
-                                            </AreaChart>
-                                        </ResponsiveContainer>
-                                    ) : (
-                                        <ResponsiveContainer width="100%" height="100%">
-                                            <RadarChart
-                                                cx="50%"
-                                                cy="50%"
-                                                outerRadius="72%"
-                                                data={analytics.charts.coverageComparison}
-                                            >
-                                                <PolarGrid stroke="#e2e8f0" />
-                                                <PolarAngleAxis
-                                                    dataKey="shortName"
-                                                    tick={{ fontSize: 12, fill: "#334155" }}
-                                                />
-                                                <PolarRadiusAxis
-                                                    allowDecimals={false}
-                                                    tick={{ fontSize: 11, fill: "#64748b" }}
-                                                />
-                                                <Radar
-                                                    name="Total Occurrences"
-                                                    dataKey="occurrences"
-                                                    stroke="#2563eb"
-                                                    fill="#2563eb"
-                                                    fillOpacity={0.28}
-                                                />
-                                                <Radar
-                                                    name="Distinct Newsletters"
-                                                    dataKey="newsletters"
-                                                    stroke="#059669"
-                                                    fill="#059669"
-                                                    fillOpacity={0.25}
-                                                />
-                                                <Legend />
-                                                <Tooltip
-                                                    contentStyle={{
-                                                        borderRadius: 10,
-                                                        border: "1px solid #e2e8f0"
-                                                    }}
-                                                />
-                                            </RadarChart>
-                                        </ResponsiveContainer>
-                                    )}
-                                </div>
+                                {/* Tab 1: Horizontal Bar */}
+                                {activeChartTab === "horizontal_bar" && (
+                                    <div>
+                                        <div className="card-header">
+                                            <div>
+                                                <h2 className="card-title">Top Tech Directions</h2>
+                                                <p className="card-subtitle">
+                                                    Ranked by total mentions across {analytics.resource.name}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="chart-box-tall" style={{ height: 420 }}>
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart
+                                                    data={analytics.charts.horizontalBar}
+                                                    layout="vertical"
+                                                    margin={{ top: 8, right: 28, left: 10, bottom: 8 }}
+                                                >
+                                                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                                                    <XAxis
+                                                        type="number"
+                                                        allowDecimals={false}
+                                                        tick={{ fontSize: 12, fill: "#64748b" }}
+                                                    />
+                                                    <YAxis
+                                                        type="category"
+                                                        dataKey="labelName"
+                                                        width={200}
+                                                        tickFormatter={(v) => truncate(v, 28)}
+                                                        tick={{ fontSize: 12, fill: "#334155", fontWeight: 500 }}
+                                                    />
+                                                    <Tooltip content={<CustomBarTooltip />} />
+                                                    <Bar
+                                                        dataKey="totalOccurrences"
+                                                        name="Occurrences"
+                                                        radius={[0, 6, 6, 0]}
+                                                        barSize={22}
+                                                    >
+                                                        {analytics.charts.horizontalBar.map((entry, idx) => (
+                                                            <Cell
+                                                                key={entry.labelId}
+                                                                fill={CHART_COLORS[idx % CHART_COLORS.length]}
+                                                            />
+                                                        ))}
+                                                    </Bar>
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Tab 2: Pie Distribution */}
+                                {activeChartTab === "pie_distribution" && (
+                                    <div>
+                                        <div className="card-header">
+                                            <div>
+                                                <h2 className="card-title">Topic Share Distribution</h2>
+                                                <p className="card-subtitle">
+                                                    Proportional share of technology development directions across {analytics.resource.name}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="chart-box-tall" style={{ height: 420 }}>
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <PieChart>
+                                                    <Pie
+                                                        data={analytics.charts.pieDistribution}
+                                                        dataKey="value"
+                                                        nameKey="name"
+                                                        cx="50%"
+                                                        cy="45%"
+                                                        innerRadius={74}
+                                                        outerRadius={132}
+                                                        paddingAngle={2.5}
+                                                    >
+                                                        {analytics.charts.pieDistribution.map((entry, idx) => (
+                                                            <Cell
+                                                                key={entry.name}
+                                                                fill={CHART_COLORS[idx % CHART_COLORS.length]}
+                                                            />
+                                                        ))}
+                                                    </Pie>
+                                                    <Tooltip
+                                                        contentStyle={{
+                                                            borderRadius: 10,
+                                                            border: "1px solid #e2e8f0",
+                                                            boxShadow: "0 6px 18px rgba(15,23,42,0.08)"
+                                                        }}
+                                                        formatter={(value, name, props) => [
+                                                            `${value} occurrences (${props.payload.sharePercent}%)`,
+                                                            name
+                                                        ]}
+                                                    />
+                                                    <Legend
+                                                        verticalAlign="bottom"
+                                                        height={64}
+                                                        formatter={(value) => truncate(value, 28)}
+                                                        wrapperStyle={{ fontSize: "12px" }}
+                                                    />
+                                                </PieChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Tab 3: Coverage Radar */}
+                                {activeChartTab === "coverage_radar" && (
+                                    <div>
+                                        <div className="card-header">
+                                            <div>
+                                                <h2 className="card-title">Trend Depth vs. Newsletter Reach</h2>
+                                                <p className="card-subtitle">
+                                                    Compares total mentions against distinct newsletter appearances for the leading directions
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="chart-box-tall" style={{ height: 420 }}>
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <RadarChart
+                                                    cx="50%"
+                                                    cy="50%"
+                                                    outerRadius="74%"
+                                                    data={analytics.charts.coverageComparison}
+                                                >
+                                                    <PolarGrid stroke="#e2e8f0" />
+                                                    <PolarAngleAxis
+                                                        dataKey="shortName"
+                                                        tick={{ fontSize: 12, fill: "#334155" }}
+                                                    />
+                                                    <PolarRadiusAxis
+                                                        allowDecimals={false}
+                                                        tick={{ fontSize: 11, fill: "#64748b" }}
+                                                    />
+                                                    <Radar
+                                                        name="Total Occurrences"
+                                                        dataKey="occurrences"
+                                                        stroke="#2563eb"
+                                                        fill="#2563eb"
+                                                        fillOpacity={0.28}
+                                                    />
+                                                    <Radar
+                                                        name="Distinct Newsletters"
+                                                        dataKey="newsletters"
+                                                        stroke="#059669"
+                                                        fill="#059669"
+                                                        fillOpacity={0.25}
+                                                    />
+                                                    <Legend />
+                                                    <Tooltip
+                                                        contentStyle={{
+                                                            borderRadius: 10,
+                                                            border: "1px solid #e2e8f0"
+                                                        }}
+                                                    />
+                                                </RadarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Detailed Label Breakdown Table */}
                             <div className="card card-padded">
                                 <div className="card-header">
                                     <div>
-                                        <h2 className="card-title">All Tracked Labels for {analytics.resource.name}</h2>
+                                        <h2 className="card-title">All Tracked Directions for {analytics.resource.name}</h2>
                                         <p className="card-subtitle">
-                                            Complete breakdown from ResourceLabel ordered by occurrence frequency
+                                            Complete breakdown of identified technology trends ordered by frequency
                                         </p>
                                     </div>
                                 </div>

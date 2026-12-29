@@ -4,14 +4,28 @@ const labelAnalysisSchema = {
         decision: {
             type: "string",
             enum: ["REUSE", "CREATE"],
-            description: "Whether the proposed label is semantically equivalent to one of the supplied canonical labels."
+            description: "Whether the proposed label is semantically equivalent to one of the supplied candidate labels."
+        },
+        matched_candidate_reference: {
+            anyOf: [
+                { type: "string" },
+                { type: "null" }
+            ],
+            description: "Exact candidate_reference of the selected candidate (e.g. PERSISTENT_12 or TEMP_LABEL_001) for REUSE. Null for CREATE."
+        },
+        matched_candidate_source: {
+            anyOf: [
+                { type: "string", enum: ["PERSISTENT", "TEMPORARY"] },
+                { type: "null" }
+            ],
+            description: "Source of the selected candidate (PERSISTENT or TEMPORARY) for REUSE. Null for CREATE."
         },
         matched_label_id: {
             anyOf: [
                 { type: "integer" },
                 { type: "null" }
             ],
-            description: "The selected candidate ID for REUSE. Null for CREATE."
+            description: "The real PostgreSQL integer label_id for a PERSISTENT REUSE match. Must be null for TEMPORARY matches and for CREATE."
         },
         matched_label_name: {
             anyOf: [
@@ -34,6 +48,8 @@ const labelAnalysisSchema = {
     },
     required: [
         "decision",
+        "matched_candidate_reference",
+        "matched_candidate_source",
         "matched_label_id",
         "matched_label_name",
         "matched_label_description",

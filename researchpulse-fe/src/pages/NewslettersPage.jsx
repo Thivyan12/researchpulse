@@ -44,18 +44,19 @@ function formatDuration(ms) {
 
 function formatStage(stage) {
     const labels = {
-        CLAIMING: "Claiming newsletter…",
-        CLAIMED: "Prepared catalogue & newsletter",
-        ANALYZING_WITH_GEMINI: "Analyzing sections with Gemini…",
-        VALIDATING_STRUCTURE: "Running Layer 1 structural validation…",
-        VALIDATING_BUSINESS: "Running Layer 2 business validation…",
-        VALIDATION_RETRY_PENDING: "Preparing correction retry…",
-        SAVING_TO_DATABASE: "Saving labels & updating status…"
+        CLAIMING: "Preparing newsletter…",
+        CLAIMED: "Prepared newsletter context",
+        ANALYZING_WITH_GEMINI: "Analyzing newsletter…",
+        VALIDATING_STRUCTURE: "Validating extracted trends…",
+        ANALYZING_LABELS: "Refining technology labels…",
+        VALIDATING_BUSINESS: "Verifying label taxonomy…",
+        VALIDATION_RETRY_PENDING: "Preparing retry…",
+        SAVING_TO_DATABASE: "Saving analysis results…"
     };
 
-    if (!stage) return "Working…";
+    if (!stage) return "Processing…";
     if (stage.startsWith("RETRYING_GEMINI")) {
-        return stage.replace("RETRYING_GEMINI", "Retrying Gemini");
+        return stage.replace("RETRYING_GEMINI", "Retrying analysis");
     }
     return labels[stage] || stage;
 }
@@ -297,7 +298,7 @@ export default function NewslettersPage() {
                 <div>
                     <h1 className="page-title">Newsletters</h1>
                     <p className="page-subtitle">
-                        Browse synced newsletters from SourceContent with extracted ResourceLabel trends, queue individual or batch Gemini runs, and track real-time completion progress and ETA.
+                        Explore your collected newsletters, discover emerging technology developments, and analyze individual issues or multiple newsletters.
                     </p>
                 </div>
                 <div className="header-actions">
@@ -418,12 +419,12 @@ export default function NewslettersPage() {
                                 }}
                             >
                                 {isQueueStopping
-                                    ? "The active newsletter will finish saving cleanly, and all remaining unstarted newsletters will stay pending (isProcessed = false)."
+                                    ? "The active newsletter will finish saving cleanly, and all remaining unstarted newsletters will stay unprocessed."
                                     : queueStatus.state === "stopped"
                                     ? `Processed ${queueStatus.completedCount} newsletter(s) (${queueStatus.failedCount} failed). ${queueStatus.cancelledCount} unstarted newsletter(s) returned to pending.`
                                     : queueStatus.state === "completed"
                                     ? `Finished ${queueStatus.totalEnqueued} newsletter(s): ${queueStatus.completedCount} completed, ${queueStatus.failedCount} failed.`
-                                    : "Analyzing newsletters sequentially one-by-one so completed results populate live."}
+                                    : "Analyzing newsletters sequentially so completed results appear in real time."}
                             </p>
                         </div>
 
@@ -737,7 +738,7 @@ export default function NewslettersPage() {
                                         See more… <ArrowRight size={14} />
                                     </Link>
 
-                                    {/* Extracted ResourceLabel tags */}
+                                    {/* Extracted technology direction tags */}
                                     {nl.labels.length > 0 && (
                                         <div className="label-tags-row">
                                             {visibleLabels.map((lbl) => (

@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 const { Prisma } = require("@prisma/client");
 const prisma = require("../../config/prisma");
 
@@ -94,15 +95,17 @@ async function claimUnprocessedNewsletters(options = {}, tx = null) {
 
         const claimedIds = lockedRows.map((row) => row.id);
 
-        // Immediately mark claimed rows as "processing" in the same transaction
-        await client.sourceContent.updateMany({
-            where: {
-                id: { in: claimedIds }
-            },
-            data: {
-                status: NEWSLETTER_STATUS.PROCESSING
-            }
-        });
+        // Immediately mark each claimed row as "processing" with a unique ownership
+        // token inside the same transaction so stale failure handlers cannot reset a newer claim.
+        for (const id of claimedIds) {
+            await client.sourceContent.update({
+                where: { id },
+                data: {
+                    status: NEWSLETTER_STATUS.PROCESSING,
+                    processingToken: crypto.randomUUID()
+                }
+            });
+        }
 
         // Fetch full claimed records in deterministic order
         const claimedRecords = await client.sourceContent.findMany({
@@ -115,6 +118,7 @@ async function claimUnprocessedNewsletters(options = {}, tx = null) {
                 resourceId: true,
                 content: true,
                 status: true,
+                processingToken: true,
                 createdAt: true
             },
             orderBy: [
@@ -130,7 +134,8 @@ async function claimUnprocessedNewsletters(options = {}, tx = null) {
                 message_id: record.messageId,
                 resource_id: record.resourceId,
                 newsletter_content: record.content,
-                status: record.status
+                status: record.status,
+                processing_token: record.processingToken
             }));
     };
 
@@ -168,13 +173,16 @@ function createNewsletterTrackingItems(newsletters) {
         message_id: newsletter.message_id,
         resource_id: newsletter.resource_id,
         newsletter_content: newsletter.newsletter_content,
+        processing_token: newsletter.processing_token || null,
         status: NEWSLETTER_STATUS.PROCESSING,
         needsRetry: false,
+        resetToPendingOnFinalize: false,
         attempts: 0,
         retryCount: 0,
         lastResponse: null,
         errors: [],
         validatedOutput: null,
+        labelEmbeddings: null,
         persistenceResult: null
     }));
 }

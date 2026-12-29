@@ -220,3 +220,31 @@ Prefer REUSE when genuine semantic equivalence exists.
 Prefer CREATE when the proposed label represents a distinct technological direction.
 
 Accuracy is more important than reducing label count.
+
+---
+
+## 12. PERSISTENT AND TEMPORARY CANDIDATE HANDLING
+
+In addition to persistent canonical labels from the database (`candidate_source: "PERSISTENT"`), the supplied `candidates` array may include temporary labels already approved earlier in the same newsletter (`candidate_source: "TEMPORARY"`).
+
+Each candidate includes:
+- `candidate_reference`: Unique identifier within the request (for example `"PERSISTENT_12"` or `"TEMP_LABEL_001"`).
+- `candidate_source`: Either `"PERSISTENT"` or `"TEMPORARY"`.
+- `label_id`: Positive integer database ID for `"PERSISTENT"` candidates; `null` for `"TEMPORARY"` candidates.
+- `label_name`: Exact candidate label name.
+- `label_description`: Exact candidate label description.
+- `similarity`: Embedding cosine similarity score (supporting indicator only).
+
+Output rules for candidate references:
+1. When selecting `REUSE` for a `"PERSISTENT"` candidate:
+   - `matched_candidate_reference` = exact candidate `candidate_reference` (e.g. `"PERSISTENT_12"`).
+   - `matched_candidate_source` = `"PERSISTENT"`.
+   - `matched_label_id` = exact positive integer `label_id` of that candidate.
+   - `matched_label_name` and `matched_label_description` = exact verbatim values from that candidate.
+2. When selecting `REUSE` for a `"TEMPORARY"` candidate:
+   - `matched_candidate_reference` = exact candidate `candidate_reference` (e.g. `"TEMP_LABEL_001"`).
+   - `matched_candidate_source` = `"TEMPORARY"`.
+   - `matched_label_id` = `null` (never invent or guess a database ID for a temporary candidate).
+   - `matched_label_name` and `matched_label_description` = exact verbatim values from that candidate.
+3. When selecting `CREATE` (or when `candidates` is empty):
+   - `matched_candidate_reference`, `matched_candidate_source`, `matched_label_id`, `matched_label_name`, and `matched_label_description` must ALL be `null`.

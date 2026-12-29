@@ -6,15 +6,19 @@ import {
     BarChart3,
     Newspaper,
     Tags,
+    Radio,
+    Download,
     Menu,
     X
 } from "lucide-react";
 
 const NAV_ITEMS = [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-    { to: "/sources", label: "Source Analytics", icon: BarChart3 },
+    { to: "/source-analytics", label: "Source Analytics", icon: BarChart3 },
     { to: "/newsletters", label: "Newsletters", icon: Newspaper },
-    { to: "/labels", label: "Labels Taxonomy", icon: Tags }
+    { to: "/labels", label: "Labels Taxonomy", icon: Tags },
+    { to: "/sources", label: "Sources", icon: Radio },
+    { to: "/fetch", label: "Fetch Newsletters", icon: Download }
 ];
 
 export default function Layout() {
@@ -69,13 +73,6 @@ export default function Layout() {
                             </NavLink>
                         ))}
                     </nav>
-
-                    <div className="sidebar-footer">
-                        <div className="sidebar-pill">
-                            <span className="pulse-dot" />
-                            Gemini Pipeline Ready
-                        </div>
-                    </div>
                 </aside>
 
                 <main className="main-content">

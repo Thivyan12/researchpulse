@@ -154,7 +154,7 @@ export default function DashboardPage() {
                         </div>
                     </div>
                     <div className="kpi-value">{summary.totalOccurrences}</div>
-                    <div className="kpi-meta">Section-level mentions mapped via Gemini</div>
+                    <div className="kpi-meta">Section-level trend mentions identified across issues</div>
                 </div>
 
                 <div className="kpi-card">
@@ -328,7 +328,7 @@ export default function DashboardPage() {
                             Click any source to inspect its dedicated 3-chart trend analysis
                         </p>
                     </div>
-                    <Link to="/sources" className="see-more-link">
+                    <Link to="/source-analytics" className="see-more-link">
                         Open Source Analytics <ArrowRight size={14} />
                     </Link>
                 </div>
@@ -339,7 +339,7 @@ export default function DashboardPage() {
                             key={src.id}
                             type="button"
                             className="source-tab-card"
-                            onClick={() => navigate(`/sources?resourceId=${src.id}`)}
+                            onClick={() => navigate(`/source-analytics?resourceId=${src.id}`)}
                         >
                             <div className="source-tab-header">
                                 <div>

@@ -10,6 +10,7 @@ model Resource {
   id          Int      @id @default(autoincrement())
   name        String   @db.VarChar(255)
   sourceEmail String   @unique @map("source_email") @db.VarChar(255)
+  isActive    Boolean  @default(true) @map("is_active")
   createdAt   DateTime @default(now()) @map("created_at")
 
   emailSyncState EmailSyncState?
@@ -20,10 +21,13 @@ model Resource {
 }
 
 model Label {
-  id          Int      @id @default(autoincrement())
-  name        String   @unique @db.VarChar(255)
-  description String   @db.Text
-  createdAt   DateTime @default(now()) @map("created_at")
+  id                  Int                           @id @default(autoincrement())
+  name                String                        @unique @db.VarChar(255)
+  description         String                        @db.Text
+  embedding           Unsupported("vector(768)")?
+  embeddingModel      String?                       @map("embedding_model") @db.VarChar(100)
+  embeddingDimensions Int?                          @map("embedding_dimensions")
+  createdAt           DateTime                      @default(now()) @map("created_at")
 
   resourceLabels ResourceLabel[]
 
@@ -38,13 +42,14 @@ enum ProcessingStatus {
 }
 
 model SourceContent {
-  id          Int              @id @default(autoincrement())
-  messageId   String           @unique @map("message_id") @db.VarChar(255)
-  content     String           @db.Text
-  resourceId  Int              @map("resource_id")
-  isProcessed Boolean          @default(false) @map("is_processed")
-  status      ProcessingStatus @default(pending) @map("status")
-  createdAt   DateTime         @default(now()) @map("created_at")
+  id              Int              @id @default(autoincrement())
+  messageId       String           @unique @map("message_id") @db.VarChar(255)
+  content         String           @db.Text
+  resourceId      Int              @map("resource_id")
+  isProcessed     Boolean          @default(false) @map("is_processed")
+  status          ProcessingStatus @default(pending) @map("status")
+  processingToken String?          @map("processing_token") @db.VarChar(64)
+  createdAt       DateTime         @default(now()) @map("created_at")
 
   resource       Resource        @relation(fields: [resourceId], references: [id])
   resourceLabels ResourceLabel[]

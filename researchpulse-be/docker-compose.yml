@@ -1,6 +1,9 @@
 services:
   db:
-    image: postgres:17-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    image: researchpulse-postgres-pgvector:17-alpine
     container_name: researchpulse-db
 
     restart: unless-stopped

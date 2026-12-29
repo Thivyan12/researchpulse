@@ -227,6 +227,7 @@ router.get("/resources", async (req, res) => {
                     id: resource.id,
                     name: resource.name,
                     sourceEmail: resource.sourceEmail,
+                    isActive: resource.isActive,
                     createdAt: resource.createdAt,
                     lastFetchedAt: resource.emailSyncState?.lastFetchedAt || null,
                     totalNewsletters: contents.length,
@@ -244,6 +245,253 @@ router.get("/resources", async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Failed to load newsletter sources",
+            error: error.message
+        });
+    }
+});
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// POST /api/resources (Create a new newsletter source)
+router.post("/resources", async (req, res) => {
+    try {
+        const rawName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+        const rawEmail =
+            typeof req.body?.sourceEmail === "string"
+                ? req.body.sourceEmail.trim().toLowerCase()
+                : "";
+
+        if (!rawName) {
+            return res.status(400).json({
+                success: false,
+                message: "Source name is required."
+            });
+        }
+
+        if (!rawEmail || !EMAIL_PATTERN.test(rawEmail)) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid sender email address is required."
+            });
+        }
+
+        const created = await prisma.$transaction(async (tx) => {
+            const existing = await tx.resource.findFirst({
+                where: {
+                    sourceEmail: {
+                        equals: rawEmail,
+                        mode: "insensitive"
+                    }
+                }
+            });
+
+            if (existing) {
+                const dupErr = new Error(
+                    `A source with sender email "${rawEmail}" already exists (${existing.name}).`
+                );
+                dupErr.statusCode = 409;
+                throw dupErr;
+            }
+
+            const resource = await tx.resource.create({
+                data: {
+                    name: rawName,
+                    sourceEmail: rawEmail,
+                    isActive: true
+                }
+            });
+
+            await tx.emailSyncState.create({
+                data: {
+                    resourceId: resource.id,
+                    lastFetchedAt: null
+                }
+            });
+
+            return resource;
+        });
+
+        res.status(201).json({
+            success: true,
+            resource: {
+                ...created,
+                lastFetchedAt: null,
+                totalNewsletters: 0,
+                processedNewsletters: 0,
+                unprocessedNewsletters: 0,
+                uniqueLabels: 0,
+                totalOccurrences: 0
+            }
+        });
+    } catch (error) {
+        const statusCode = error.statusCode || 500;
+        console.error("Create Resource API Error:", error);
+        res.status(statusCode).json({
+            success: false,
+            message: error.message || "Failed to create newsletter source",
+            error: error.message
+        });
+    }
+});
+
+// PATCH /api/resources/:id (Update source name, sender email, or active status)
+router.patch("/resources/:id", async (req, res) => {
+    try {
+        const resourceId = Number(req.params.id);
+        if (!Number.isInteger(resourceId) || resourceId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid resource ID."
+            });
+        }
+
+        const updates = {};
+
+        if (req.body?.name !== undefined) {
+            const trimmedName =
+                typeof req.body.name === "string" ? req.body.name.trim() : "";
+            if (!trimmedName) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Source name cannot be empty."
+                });
+            }
+            updates.name = trimmedName;
+        }
+
+        if (req.body?.sourceEmail !== undefined) {
+            const trimmedEmail =
+                typeof req.body.sourceEmail === "string"
+                    ? req.body.sourceEmail.trim().toLowerCase()
+                    : "";
+            if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "A valid sender email address is required."
+                });
+            }
+            updates.sourceEmail = trimmedEmail;
+        }
+
+        if (req.body?.isActive !== undefined) {
+            if (typeof req.body.isActive !== "boolean") {
+                return res.status(400).json({
+                    success: false,
+                    message: "isActive must be a boolean."
+                });
+            }
+            updates.isActive = req.body.isActive;
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No valid fields provided for update."
+            });
+        }
+
+        const updated = await prisma.$transaction(async (tx) => {
+            const existing = await tx.resource.findUnique({
+                where: { id: resourceId }
+            });
+
+            if (!existing) {
+                const notFound = new Error(`Resource with ID ${resourceId} not found.`);
+                notFound.statusCode = 404;
+                throw notFound;
+            }
+
+            if (updates.sourceEmail && updates.sourceEmail !== existing.sourceEmail.toLowerCase()) {
+                const duplicate = await tx.resource.findFirst({
+                    where: {
+                        sourceEmail: {
+                            equals: updates.sourceEmail,
+                            mode: "insensitive"
+                        },
+                        id: { not: resourceId }
+                    }
+                });
+
+                if (duplicate) {
+                    const dupErr = new Error(
+                        `Another source ("${duplicate.name}") already uses "${updates.sourceEmail}".`
+                    );
+                    dupErr.statusCode = 409;
+                    throw dupErr;
+                }
+            }
+
+            return tx.resource.update({
+                where: { id: resourceId },
+                data: updates
+            });
+        });
+
+        res.status(200).json({ success: true, resource: updated });
+    } catch (error) {
+        const statusCode = error.statusCode || 500;
+        console.error("Update Resource API Error:", error);
+        res.status(statusCode).json({
+            success: false,
+            message: error.message || "Failed to update newsletter source",
+            error: error.message
+        });
+    }
+});
+
+// DELETE /api/resources/:id (Safe delete only when no historical newsletters depend on the source)
+router.delete("/resources/:id", async (req, res) => {
+    try {
+        const resourceId = Number(req.params.id);
+        if (!Number.isInteger(resourceId) || resourceId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid resource ID."
+            });
+        }
+
+        await prisma.$transaction(async (tx) => {
+            const existing = await tx.resource.findUnique({
+                where: { id: resourceId }
+            });
+
+            if (!existing) {
+                const notFound = new Error(`Resource with ID ${resourceId} not found.`);
+                notFound.statusCode = 404;
+                throw notFound;
+            }
+
+            const newsletterCount = await tx.sourceContent.count({
+                where: { resourceId }
+            });
+
+            if (newsletterCount > 0) {
+                const conflict = new Error(
+                    `Cannot delete "${existing.name}" because ${newsletterCount} collected newsletter(s) depend on it. Disable the source instead to preserve historical analytics.`
+                );
+                conflict.statusCode = 409;
+                throw conflict;
+            }
+
+            await tx.emailSyncState.deleteMany({
+                where: { resourceId }
+            });
+
+            await tx.resource.delete({
+                where: { id: resourceId }
+            });
+        });
+
+        res.status(200).json({
+            success: true,
+            message: "Newsletter source deleted."
+        });
+    } catch (error) {
+        const statusCode = error.statusCode || 500;
+        console.error("Delete Resource API Error:", error);
+        res.status(statusCode).json({
+            success: false,
+            message: error.message || "Failed to delete newsletter source",
             error: error.message
         });
     }

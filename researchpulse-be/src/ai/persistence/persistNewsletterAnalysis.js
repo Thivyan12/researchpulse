@@ -1,6 +1,7 @@
 const prisma = require("../../config/prisma");
 const { NEWSLETTER_STATUS } = require("../preprocessing/prepareNewsletterBatch");
 const { normalizeText } = require("../validation/businessValidator");
+const { formatVectorLiteral } = require("../labelAnalysis/labelSimilarityService");
 
 /**
  * Persist a single validated newsletter analysis atomically inside a Prisma
@@ -30,7 +31,7 @@ async function persistNewsletterAnalysis(trackedItem, db = prisma) {
     const { message_id: messageId, resource_id: resourceId, sections } = validatedOutput;
 
     return db.$transaction(async (tx) => {
-        // 1. Re-verify SourceContent state inside the transaction
+        // 1. Re-verify SourceContent state and ownership inside the transaction
         const sourceContent = await tx.sourceContent.findUnique({
             where: { messageId },
             select: {
@@ -38,7 +39,8 @@ async function persistNewsletterAnalysis(trackedItem, db = prisma) {
                 messageId: true,
                 resourceId: true,
                 isProcessed: true,
-                status: true
+                status: true,
+                processingToken: true
             }
         });
 
@@ -53,6 +55,16 @@ async function persistNewsletterAnalysis(trackedItem, db = prisma) {
         if (sourceContent.resourceId !== resourceId) {
             throw new Error(
                 `SourceContent "${messageId}" resourceId mismatch (DB=${sourceContent.resourceId}, output=${resourceId}).`
+            );
+        }
+
+        if (
+            trackedItem.processing_token &&
+            sourceContent.processingToken &&
+            sourceContent.processingToken !== trackedItem.processing_token
+        ) {
+            throw new Error(
+                `SourceContent "${messageId}" processing ownership token mismatch; refusing stale persistence.`
             );
         }
 
@@ -120,6 +132,27 @@ async function persistNewsletterAnalysis(trackedItem, db = prisma) {
                                 select: { id: true, name: true, description: true }
                             });
 
+                            // Persist pre-generated embedding for the newly created canonical label
+                            const embeddingMeta =
+                                trackedItem.labelEmbeddings instanceof Map
+                                    ? trackedItem.labelEmbeddings.get(normalizedName)
+                                    : null;
+
+                            if (embeddingMeta && Array.isArray(embeddingMeta.embedding)) {
+                                const vectorLiteral = formatVectorLiteral(
+                                    embeddingMeta.embedding,
+                                    embeddingMeta.embeddingDimensions
+                                );
+
+                                await tx.$executeRaw`
+                                    UPDATE labels
+                                    SET embedding = ${vectorLiteral}::vector,
+                                        embedding_model = ${embeddingMeta.embeddingModel},
+                                        embedding_dimensions = ${embeddingMeta.embeddingDimensions}
+                                    WHERE id = ${newLabel.id}
+                                `;
+                            }
+
                             resolvedLabelId = newLabel.id;
                             createdLabels.push(newLabel);
                             batchCreateCache.set(normalizedName, newLabel);
@@ -164,12 +197,17 @@ async function persistNewsletterAnalysis(trackedItem, db = prisma) {
         }
 
         // 4. Mark SourceContent as completed and processed ONLY after all writes succeed
+        const completionData = {
+            isProcessed: true,
+            status: NEWSLETTER_STATUS.COMPLETED
+        };
+        if (trackedItem.processing_token !== undefined && trackedItem.processing_token !== null) {
+            completionData.processingToken = null;
+        }
+
         await tx.sourceContent.update({
             where: { messageId },
-            data: {
-                isProcessed: true,
-                status: NEWSLETTER_STATUS.COMPLETED
-            }
+            data: completionData
         });
 
         return {
@@ -206,16 +244,51 @@ async function markNewsletterFailed(messageId, db = prisma) {
 }
 
 /**
+ * Concurrency-safe targeted reset for a newsletter whose label analysis failed:
+ * verifies the operation still owns the processing attempt via processingToken
+ * before resetting ONLY that newsletter to status="pending", isProcessed=false.
+ * Stale failure handlers with mismatched tokens update 0 rows.
+ */
+async function resetNewsletterToPendingOwned(
+    messageId,
+    processingToken = null,
+    db = prisma
+) {
+    const where = {
+        messageId,
+        isProcessed: false,
+        status: NEWSLETTER_STATUS.PROCESSING
+    };
+
+    if (processingToken) {
+        where.processingToken = processingToken;
+    }
+
+    return db.$transaction(async (tx) => {
+        return tx.sourceContent.updateMany({
+            where,
+            data: {
+                status: NEWSLETTER_STATUS.PENDING,
+                processingToken: null
+            }
+        });
+    });
+}
+
+/**
  * Finalize DB persistence for all tracked newsletters after processing:
- * - Completed items: atomically write Labels, ResourceLabels, isProcessed=true, status="completed".
- *   If DB persistence fails, update status="failed" (leaving isProcessed=false).
- * - Failed items: update SourceContent.status="failed" in a transaction while keeping isProcessed=false.
+ * - Completed items: atomically write Labels (+ embeddings), ResourceLabels,
+ *   isProcessed=true, status="completed".
+ * - Label-analysis failures (resetToPendingOnFinalize=true): ownership-verified
+ *   reset of ONLY that newsletter back to status="pending", isProcessed=false.
+ * - Other failed items: update SourceContent.status="failed" while keeping isProcessed=false.
  */
 async function persistBatchResults(
     trackedItems,
     {
         persistSingle = persistNewsletterAnalysis,
-        markFailed = markNewsletterFailed
+        markFailed = markNewsletterFailed,
+        resetPendingOwned = resetNewsletterToPendingOwned
     } = {}
 ) {
     for (const item of trackedItems) {
@@ -247,18 +320,34 @@ async function persistBatchResults(
                 }
             }
         } else if (item.status === NEWSLETTER_STATUS.FAILED) {
-            try {
-                await markFailed(item.message_id);
-            } catch (statusError) {
-                item.errors = [
-                    ...item.errors,
-                    {
-                        layer: "DATABASE",
-                        path: "$",
-                        code: "DB_STATUS_UPDATE_ERROR",
-                        message: `Failed to update status to "failed": ${statusError.message}`
-                    }
-                ];
+            if (item.resetToPendingOnFinalize) {
+                try {
+                    await resetPendingOwned(item.message_id, item.processing_token);
+                } catch (resetError) {
+                    item.errors = [
+                        ...item.errors,
+                        {
+                            layer: "DATABASE",
+                            path: "$",
+                            code: "DB_RESET_PENDING_ERROR",
+                            message: `Failed to reset newsletter to "pending": ${resetError.message}`
+                        }
+                    ];
+                }
+            } else {
+                try {
+                    await markFailed(item.message_id);
+                } catch (statusError) {
+                    item.errors = [
+                        ...item.errors,
+                        {
+                            layer: "DATABASE",
+                            path: "$",
+                            code: "DB_STATUS_UPDATE_ERROR",
+                            message: `Failed to update status to "failed": ${statusError.message}`
+                        }
+                    ];
+                }
             }
         }
     }
@@ -269,5 +358,6 @@ async function persistBatchResults(
 module.exports = {
     persistNewsletterAnalysis,
     markNewsletterFailed,
+    resetNewsletterToPendingOwned,
     persistBatchResults
 };
