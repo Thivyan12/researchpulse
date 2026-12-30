@@ -87,6 +87,7 @@ export default function NewslettersPage() {
 
     const lastFinishedCountRef = useRef(0);
     const lastRunStateRef = useRef("idle");
+    const hasObservedActiveRunRef = useRef(false);
 
     // Debounce search input
     useEffect(() => {
@@ -134,6 +135,16 @@ export default function NewslettersPage() {
     const pollQueueStatus = useCallback(async () => {
         try {
             const status = await api.getPipelineStatus();
+
+            if (status.isActive) {
+                hasObservedActiveRunRef.current = true;
+            } else if (!hasObservedActiveRunRef.current) {
+                // On a fresh page load / refresh / reopen, do not resurrect stale
+                // error details or finished panels from a previously completed run.
+                setQueueStatus(null);
+                return;
+            }
+
             setQueueStatus(status);
 
             const prevFinished = lastFinishedCountRef.current;
@@ -211,6 +222,7 @@ export default function NewslettersPage() {
 
             const res = await api.startPipelineQueue(payload);
             if (res.snapshot) {
+                hasObservedActiveRunRef.current = true;
                 setQueueStatus(res.snapshot);
                 lastFinishedCountRef.current = res.snapshot.finishedCount || 0;
                 lastRunStateRef.current = res.snapshot.state || "idle";
@@ -235,6 +247,7 @@ export default function NewslettersPage() {
                 includeFailed: true
             });
             if (res.snapshot) {
+                hasObservedActiveRunRef.current = true;
                 setQueueStatus(res.snapshot);
                 lastFinishedCountRef.current = res.snapshot.finishedCount || 0;
                 lastRunStateRef.current = res.snapshot.state || "idle";

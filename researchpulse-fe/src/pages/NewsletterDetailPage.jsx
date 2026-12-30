@@ -52,6 +52,7 @@ export default function NewsletterDetailPage() {
         loadDetail();
         api.getPipelineStatus()
             .then((status) => {
+                if (!status.isActive) return;
                 const itemState = status.statusByMessageId?.[messageId];
                 if (itemState?.state === "failed") {
                     setInMemoryErrors(
