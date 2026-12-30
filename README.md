@@ -19,53 +19,60 @@ Instead of manually reading multiple newsletters, ResearchPulse helps users unde
 
 ## Table of Contents
 
-- [Key Features](#key-features)
-- [System Architecture](#system-architecture)
-- [Technology Stack](#technology-stack)
-- [Environment Variables](#environment-variables)
-- [Getting Started](#getting-started)
+- [1. Key Features](#1-key-features)
+- [2. System Architecture](#2-system-architecture)
+- [3. Technology Stack](#3-technology-stack)
+- [4. Environment Variables](#4-environment-variables)
+- [5. Getting Started](#5-getting-started)
 
 ---
 
-## Key Features
+## 1. Key Features
 
-### 1. Newsletter Integration
+### 📧 1.1 Newsletter Integration
+
 - Connects with Gmail using Google OAuth 2.0.
 - Retrieves subscribed newsletter emails.
 - Extracts newsletter content for downstream processing.
 - Tracks processed emails to avoid unnecessary duplicate processing.
 
-### 2. AI-Powered Content Analysis
+### 🤖 1.2 AI-Powered Content Analysis
+
 - Processes newsletter content into meaningful sections.
 - Generates structured summaries.
 - Identifies important concepts and developments within each section.
 - Produces a maximum of two meaningful labels per section to keep trend classification focused.
 
-### 3. Intelligent Trend Classification
+### 📈 1.3 Intelligent Trend Classification
+
 - Identifies developments across different areas of the AI ecosystem.
 - Generates labels that represent identifiable technological directions rather than generic keywords.
 - Organizes newsletter insights into searchable concepts.
 - Helps identify growing and emerging technologies.
 
-### 4. Semantic Search
+### 🔍 1.4 Semantic Search
+
 - Uses vector embeddings to represent textual content.
 - Supports similarity-based retrieval of relevant information.
 - Uses PostgreSQL with vector search capabilities to retrieve semantically related content.
 
-### 5. Visual Trend Analytics
+### 📊 1.5 Visual Trend Analytics
+
 Transforms extracted newsletter intelligence into visual insights, including:
+
 - Method and process visualizations.
 - Pie charts for distribution analysis.
 - Graph-based visualizations for understanding trends over time.
 
-### 6. Centralized Research Dashboard
+### 🧠 1.6 Centralized Research Dashboard
+
 - Brings newsletter insights into one place.
 - Makes extracted information easier to explore.
 - Helps users follow developments across the AI ecosystem.
 
 ---
 
-## System Architecture
+## 2. System Architecture
 
 ```mermaid
 flowchart TD
@@ -95,7 +102,9 @@ flowchart TD
     O --> B
 ```
 
-## Technology Stack
+---
+
+## 3. Technology Stack
 
 ### Frontend Development
 
@@ -151,48 +160,7 @@ flowchart TD
 
 ---
 
-## Getting Started
-
-### Prerequisites
-
-- Node.js
-- npm
-- PostgreSQL database
-- Google Cloud project with Gmail API enabled
-- Google Gemini API key
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/Thivyan12/researchpulse.git
-cd researchpulse
-```
-
-### 2. Configure the Backend
-
-```bash
-cd researchpulse-be
-npm install
-```
-
-Create a `.env` file and configure the required environment variables.
-
-### 3. Configure the Frontend
-
-```bash
-cd ../researchpulse-fe
-npm install
-```
-
-Configure the frontend environment variables to point to your backend API.
-
-### 4. Run the Application
-
-Start the backend and frontend using their respective development scripts defined in their `package.json` files.
-
----
-
-## Environment Variables
+## 4. Environment Variables
 
 Create environment files separately for the frontend and backend.
 
@@ -208,19 +176,49 @@ GOOGLE_REDIRECT_URI=
 
 The frontend should contain the backend API base URL using the environment variable name configured in its source code.
 
-
 ---
 
-## Author
+## 5. Getting Started
 
-**KS Thivyan**
+### Prerequisites
 
-- GitHub: [Thivyan12](https://github.com/Thivyan12)
-- LinkedIn: [KS Thivyan](https://linkedin.com/in/thivyan-ks)
+- Node.js
+- npm
+- PostgreSQL database
+- Google Cloud project with Gmail API enabled
+- Google Gemini API key
+
+### 5.1 Clone the Repository
+
+```bash
+git clone https://github.com/Thivyan12/researchpulse.git
+cd researchpulse
+```
+
+### 5.2 Configure the Backend
+
+```bash
+cd researchpulse-be
+npm install
+```
+
+Create a `.env` file and configure the required environment variables.
+
+### 5.3 Configure the Frontend
+
+```bash
+cd ../researchpulse-fe
+npm install
+```
+
+Configure the frontend environment variables to point to your backend API.
+
+### 5.4 Run the Application
+
+Start the backend and frontend using their respective development scripts defined in their `package.json` files.
 
 ---
 
 <p align="center">
-  <b>ResearchPulse — Understand the signals shaping the future of AI.</b>
+  Developed by <a href="https://github.com/Thivyan12">Thivyan12</a>
 </p>
-
