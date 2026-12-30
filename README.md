@@ -17,13 +17,14 @@ Instead of manually reading multiple newsletters, ResearchPulse helps users unde
 
 ---
 
-## Table of Contents
+## 📑 Table of Contents
 
 - [1. Key Features](#1-key-features)
-- [2. System Architecture](#2-system-architecture)
-- [3. Technology Stack](#3-technology-stack)
-- [4. Environment Variables](#4-environment-variables)
-- [5. Getting Started](#5-getting-started)
+- [2. Screenshots](#2-screenshots)
+- [3. System Architecture](#3-system-architecture)
+- [4. Technology Stack](#4-technology-stack)
+- [5. Environment Variables](#5-environment-variables)
+- [6. Getting Started](#6-getting-started)
 
 ---
 
@@ -69,6 +70,22 @@ Transforms extracted newsletter intelligence into visual insights, including:
 - Brings newsletter insights into one place.
 - Makes extracted information easier to explore.
 - Helps users follow developments across the AI ecosystem.
+
+---
+
+## Screenshots
+
+### 🏠 Landing Page
+
+<p align="center">
+  <img src="screenshots/landing-page.png" alt="ResearchPulse Landing Page" width="100%"/>
+</p>
+
+### 📊 Source Analytics
+
+<p align="center">
+  <img src="screenshots/source-analytics.png" alt="ResearchPulse Source Analytics" width="100%"/>
+</p>
 
 ---
 
